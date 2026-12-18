@@ -3,7 +3,7 @@
 실행:  docker compose -f searxng/compose.yaml up -d  로 SearXNG 를 먼저 띄운 뒤  pytest -m integration
 기본 실행(pytest)에서는 제외된다 (pytest.ini 의 addopts).
 
-서버가 없으면 skip 이 아니라 '실패'시킨다 (test_llama_server.py 와 같은 이유).
+서버가 없으면 skip 이 아니라 '실패'시킨다 (test_local_llm.py 와 같은 이유).
 검색 결과는 매번 달라지므로 정확한 내용이 아니라 '성질'(결과가 있음, 형식, 개수 제한)만 검사한다.
 """
 import re

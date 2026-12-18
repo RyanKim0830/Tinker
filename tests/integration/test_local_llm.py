@@ -1,4 +1,4 @@
-"""실제 llama-server 를 대상으로 하는 통합 테스트.
+"""실제 로컬 LLM 서버(지금은 llama-server)를 대상으로 하는 통합 테스트.
 
 실행:  llama-server(scripts/llama-server-moe.ps1 또는 scripts/llama-server.sh)와 SearXNG(docker compose -f searxng/compose.yaml up -d)를
       먼저 띄운 뒤  pytest -m integration
@@ -16,8 +16,8 @@ import pytest
 from src.chat import dependencies
 from src.chat.config import ChatSettings
 from src.chat.service import ChatService
-from src.llm.client import LLMClient
-from src.llm.config import LLMSettings
+from src.llm.config import LocalSettings
+from src.llm.local import LocalClient
 from src.main import app
 from src.message import Message
 from src.search.client import SearchClient
@@ -27,7 +27,7 @@ from src.search.service import SearchService
 pytestmark = pytest.mark.integration
 
 SEARCH_SETTINGS = SearchSettings(_env_file=None)
-SETTINGS = LLMSettings(_env_file=None)  # 기본값(http://localhost:8080)을 쓴다. .env 로 바꿨다면 LLM_BASE_URL 환경변수로.
+SETTINGS = LocalSettings(_env_file=None)  # 기본값(http://localhost:8080)을 쓴다. .env 로 바꿨다면 LLM_BASE_URL 환경변수로.
 HANGUL = re.compile(r"[가-힣]")
 
 
@@ -40,7 +40,7 @@ async def llm():
             pytest.fail(f"llama-server 가 {SETTINGS.base_url} 에 없다. scripts/llama-server.sh 를 먼저 실행할 것")
         if health.status_code != 200:
             pytest.fail(f"llama-server 가 준비되지 않았다 (/health → {health.status_code}). 모델 로딩이 끝날 때까지 기다릴 것")
-        yield LLMClient(http, SETTINGS)
+        yield LocalClient(http, SETTINGS)
 
 
 @pytest.fixture

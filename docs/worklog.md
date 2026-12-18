@@ -13,10 +13,11 @@
 | 3. 프레젠테이션 | 완료 | 22개 통과 (422·502·503 포함) | `/docs` 호출, 실모델 연동: 대기 |
 | 4. 클라이언트 `cli.py` | 완료 | 8개 통과 | 터미널에서 실제 대화: 대기 |
 | **2단계** 툴 콜링 + 웹 검색 (스니펫만) | 완료 (체크포인트 0~4) | 전체 190개 통과 | **통과** (2026-10-05): tools→tool_calls, SearXNG JSON, 실제 CLI 대화(검색/잡담/후속), 검색 서버 꺼진 상태. 상세는 아래 "2단계" |
+| **LLM 공급자 분리** + ChatGPT 플랜 (2026-12-18) | 완료 | 전체 246개 통과 | **통과** (2026-12-18): 실제 로그인, 대화·기억·툴 호출 왕복(`pytest -m chatgpt` 3개), `/chat` 전체 흐름. SearXNG 실연동 통과. 로컬 LLM 서버는 이 PC 에 없어 확인 못 함. 상세는 아래 맨 끝 |
 
 지시서는 "각 단계는 확인을 통과한 뒤 다음 단계로" 라고 했다. 이번에는 **사용자가 서버 문제를 해결하는 동안 서버 없이 가능한 부분(코드·mock 테스트·문서)을 먼저 진행해도 된다고 허락**해서 순서를 어겼다. 위 표의 "대기" 항목이 통과하기 전에는 해당 단계를 완료로 보지 않는다.
 
-테스트 전체: `pytest` → **190 passed**, 13 deselected (integration). `pytest -m integration` → **13 passed** (실제 llama-server + SearXNG, 2026-10-05). (1단계 시점은 65 passed.)
+테스트 전체: `pytest` → **190 passed**, 13 deselected (integration). `pytest -m integration` → **13 passed** (실제 llama-server + SearXNG, 2026-10-05). (1단계 시점은 65 passed.) → 2026-12-18 공급자 분리 후 `pytest` **246 passed**, `pytest -m chatgpt` **3 passed**.
 
 ## 0단계 — llama-server 실행
 
@@ -203,3 +204,37 @@
 - main 에 PR #1(`feat/logging-context-128k`: 로깅, 컨텍스트 131072, Qwen3.6 문서·ADR 0016~0018, Tinker 시스템 프롬프트)이 먼저 들어가서 이 브랜치와 13개 파일이 충돌했다. 한쪽으로 덮으면 반대쪽 작업이 사라지는 충돌이라(`service.py` 는 한쪽 프롬프트 한 줄 vs 다른 쪽 루프 전체) `git merge origin/main` 으로 파일마다 합쳤다. push 는 아직 하지 않았다.
 - 합친 방식: ① 시스템 프롬프트는 main 의 Tinker 페르소나를 `BASE_PROMPT` 로 쓰고 날짜·검색 규칙을 붙임. ② 로깅은 main 의 포맷·router/client 로그를 쓰고 이쪽의 라운드 로그·검색 클라이언트 닫기를 얹음(main 의 로그 테스트는 제 `finish_reason/timings` 레코드를 포함하도록 기대값 갱신, 요청 로그 문구는 그대로). ③ 스크립트 주석은 main 문구에 jinja 설명만 추가. ④ ADR: main 의 0016~0018 은 그대로 두고 이 브랜치 것을 **0019~0022 로 번호 변경**, 모델·컨텍스트가 main 의 0017·0018 과 중복인 ADR 은 삭제하고 고유 내용(`--jinja` 기본 활성 확인)은 ADR-0020 으로 옮김.
 - 확인: 머지 후 단위 테스트 **192개 통과**(이전 190 + main 쪽 2). 실서버 확인은 머지 후 다시 하지 못했다(llama-server·SearXNG 가 꺼져 있음).
+
+## LLM 공급자 분리 + ChatGPT 플랜 (2026-12-18, 브랜치 `feat/llm-provider-chatgpt-plan`)
+
+배경: 지금 PC(Intel Arc GPU, WSL·CUDA 없음)에서는 llama-server 를 못 띄워서 개발 기간에는 ChatGPT 구독 플랜을 API 처럼 쓴다. 로컬 LLM 은 버리지 않으므로 두 공급자의 차이가 `llm/` 밖으로 새지 않게 했다. 사용자 지시: 기능은 바꾸지 말고 방식만. 결정: [ADR-0025](adr/0025-llm-provider-neutral-client.md).
+
+### 만든 것
+- `src/message.py` 에 `ToolSpec`. `chat/tools.py` 의 `TOOLS` 를 OpenAI 형식 dict 에서 `ToolSpec` 으로.
+- `llm/client.py` 를 `LLMClient` Protocol 로. 기존 구현은 `llm/local.py` 의 `LocalClient` 로 옮김 (로직 그대로, 툴 변환 `tool_to_json` 만 추가). 이름에 llama-server 를 넣지 않은 이유: OpenAI 호환 API 를 내주는 로컬 서버면 어느 것이든 붙는다 (사용자 지적).
+- `llm/chatgpt.py`(Responses API, SSE 를 `response.completed` 까지 모음), `llm/chatgpt_auth.py`(PKCE·ID 토큰 확인·토큰 파일·만료 전 갱신), `llm/chatgpt_login.py`(대화형 로그인·모델 목록).
+- `llm/config.py`: `LLMSettings.provider`, `LocalSettings`(기존 `LLM_*` 이름 유지), `ChatGPTSettings`(`CHATGPT_*`). `llm/exceptions.py`: `LLMAuthError`.
+- `llm/dependencies.py`: `build_llm_client` 가 provider 로 구현 선택. 기본은 `local`.
+- 테스트: `test_client.py` → `test_local_client.py`, `integration/test_llama_server.py` → `integration/test_local_llm.py`, 새 `test_chatgpt_client.py`·`test_chatgpt_auth.py`·`test_chatgpt_login.py`, `integration/test_chatgpt.py`(마커 `chatgpt`).
+
+### 확인 결과
+- `pytest`: **246 passed** (기존 193 + 새 53). 기존 테스트는 이름 변경(`LLMClient`→`LocalClient`, 툴 정의 접근 방식)만 고쳤고 기대값은 그대로다.
+- **llama-server 로 가는 요청 JSON 이 이전과 같음**: `tests/test_app_stack.py` 에 web_search 툴 정의 원문(이전 dict 그대로)을 고정했다. 실제 llama-server 로는 확인 못 했다(이 PC 에 없음).
+- 실제 로그인(첫 등록) 성공: 발급 client_id 저장, 플랜 scope 승인, 모델 목록 9개 수신.
+- 실제 호출 (`gpt-6.2-sol`): 일반 답, namespace 로 묶은 `web_search` 호출 → `function_call_output` 왕복 → 최종 답. `pytest -m chatgpt` **3 passed**.
+- 서버 전체(`LLM_PROVIDER=chatgpt python -m src.main`)에 `/chat` 3번: 시스템 프롬프트(말투) 반영, 이력 기억("철수"), 검색 질문에서 round 1 `tool_calls` → 검색 실패 문자열(SearXNG 꺼짐) → round 2 최종 답. 모두 200.
+
+### 확인 못 한 것
+- 실제 로컬 LLM 서버와의 동작 (이 PC 에 없음). `pytest -m integration` 중 로컬 LLM 쪽(`test_local_llm.py`)은 돌리지 않았다.
+- 토큰 자동 갱신의 실제 동작 (access token 만료가 1시간이라 이번 세션에서는 갱신이 일어나지 않았다. mock 으로만 확인).
+- 사용량 한도(429/`response.failed`) 실제 응답 모양 (mock 으로만).
+
+### 정한 것 (임시)
+- O-40 툴 형식(namespace, developer 메시지), O-41 reasoning 항목 버림, O-42 로그인 세부 (ID 토큰 서명 미검증, 갱신 여유 60초, 로그아웃 명령 없음, 기본 모델).
+
+### SearXNG 실연동 확인 (같은 날)
+- 이 PC 의 Docker Desktop 은 사용자별 설치(`%LOCALAPPDATA%\Programs\DockerDesktop`)라 `docker` 가 PATH 에 없었다. 엔진도 꺼져 있었다. → Docker Desktop 을 실행하고, 그 셸에서만 `resources\bin` 을 PATH 앞에 넣고 `docker compose -f searxng/compose.yaml up -d`. (PATH 없이 하면 이미지 받을 때 `docker-credential-desktop` 을 못 찾아 실패한다.)
+- `/search?q=test&format=json` → 200, 결과 20개. `duckduckgo` 는 CAPTCHA 로 응답 없음(O-28 과 같은 종류).
+- `pytest -m integration tests/integration/test_searxng.py` → **3 passed**.
+- ChatGPT 플랜 + 실제 SearXNG 로 `/chat`: "오늘 서울 날씨 검색해서 알려줘" → round 1 `web_search` 호출, 결과 20개 중 5개 전달 → round 2 출처 링크 포함 답. 후속 "방금 찾은 결과 출처가 어디야?" 는 검색 없이 이력의 검색 원문으로 답했다. 잡담은 툴 없이 답했다. 모두 200.
+- 컨테이너는 `restart: unless-stopped` 라 Docker Desktop 이 켜지면 같이 켜진다.

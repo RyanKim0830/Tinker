@@ -136,6 +136,26 @@
 - **다른 선택지**: 모듈 전역 싱글턴으로 설정 보관, 날짜 형식 한국어(`2026년 10월 5일`).
 - **다시 볼 때**: 설정 읽기가 느리다고 느껴지거나 날짜 표기를 모델이 헷갈릴 때.
 
+### O-40 ChatGPT 플랜 경로의 툴 형식 — `임시결정` · 실호출 확인
+- **무엇을**: function tool 을 `{"type":"namespace","name":"tinker","tools":[...]}` 하나로 묶어 보내고, 이력의 툴 호출은 `function_call`(+`"namespace":"tinker"`)·`function_call_output` 항목으로 보낸다. system 메시지는 같은 자리의 `developer` 메시지로 보낸다.
+- **왜**: 플랜 경로 문서(preview-limitations)가 "function tool 은 namespace 로 묶거나 additional_tools 로" 라고만 하고 JSON 예시가 없다. OpenAI SDK 의 `NamespaceTool` 형식을 따랐고 **2026-12-18 실제 호출로 동작을 확인**했다(`gpt-6.2-sol`, 응답의 `name` 은 namespace 없이 `web_search`). system 역할은 플랜 경로가 거절한다고 문서에 있다.
+- **다른 선택지**: namespace 없는 평범한 `tools:[{type:function}]`(문서상 미확인), `additional_tools` 입력 항목, system 을 `instructions` 필드로.
+- **다시 볼 때**: `pytest -m chatgpt` 가 실패할 때 (미리보기라 형식이 바뀔 수 있다).
+
+### O-41 reasoning 항목을 다음 왕복에 돌려주지 않음 — `임시결정`
+- **무엇을**: 응답의 `reasoning` 항목은 읽지 않고 버린다. `store:false` 라 서버에도 안 남으므로, 툴 호출 다음 왕복에서 모델은 앞의 추론을 모른 채 이력(function_call + 결과)만 본다.
+- **왜**: 내부 `Message` 에 공급자 전용 데이터를 넣으면 로컬 LLM 과의 중립이 깨진다. 지금 실측에서 `reasoning_tokens` 는 0 이었다.
+- **다른 선택지**: `include:["reasoning.encrypted_content"]` 로 받아 다음 요청에 그대로 돌려주기 (Message 에 불투명 필드 추가 필요).
+- **다시 볼 때**: 툴 호출 뒤 답의 품질이 눈에 띄게 떨어질 때.
+
+### O-42 ChatGPT 로그인 세부 — `임시결정`
+- ID 토큰은 **서명을 검증하지 않고** iss·aud·exp·nonce·sub 만 확인한다 (토큰 엔드포인트에서 TLS 로 직접 받음, OIDC Core 3.1.3.7. JWT 라이브러리 의존성을 늘리지 않으려고).
+- access token 은 **만료 60초 전**부터 요청 전에 갱신한다(`REFRESH_MARGIN`). 401 이 와도 자동 재시도·재갱신은 하지 않는다 (→ `LLMAuthError` → 502, 로그에 다시 로그인하라는 안내).
+- 갱신이 거절돼도 토큰 파일을 지우지 않는다. 다시 로그인하면 덮어쓴다. 로그아웃(토큰 폐기) 명령은 만들지 않았다 — 필요하면 파일을 지우고 <https://chatgpt.com/settings/usage> 에서 앱 접근을 끊는다.
+- 토큰 파일 권한: Unix 에서는 0600. Windows 에서는 `os.chmod` 가 읽기 전용 여부만 바꾸므로 사용자 홈 폴더의 기본 권한에 기댄다.
+- 기본 모델 `gpt-6.2-sol` 은 문서 예시에 나온 값이고 2026-12-18 이 계정의 모델 목록에 있었다. 어떤 모델이 좋은지는 판단하지 않았다 (`CHATGPT_MODEL`).
+- **다시 볼 때**: 여러 PC·여러 계정에서 쓰게 될 때, 토큰 파일을 OS 자격 증명 저장소로 옮기고 싶을 때.
+
 ### O-32 Docker Desktop 업그레이드와 데이터 디스크 교체 (환경 작업) — `해결됨`
 - 2026-10-05, SearXNG 를 띄우려 했으나 Docker Desktop 4.22.1 이 시작하지 못했다. 원인: 2023 년에 만들어진 Docker 데이터 디스크(`%LOCALAPPDATA%\Docker\wsl\disk\docker_data.vhdx`)가 손상(invalid vhdx). 조치: `winget` 으로 **4.93.0 으로 업그레이드**, 사용자가 손상된 디스크를 `docker_data.vhdx.corrupt-backup` 으로 이름을 바꿔 새로 생성되게 함(Docker 안의 예전 이미지·컨테이너는 사라짐). 상세: [worklog](worklog.md).
 - 필요 없으면 `docker_data.vhdx.corrupt-backup`(약 1.4GB)은 사용자가 지운다.
@@ -157,7 +177,8 @@
 - 응답 전체를 기다리므로 긴 답변은 체감이 느리다. 나중에 `/chat` 을 SSE 로 바꿀 예정(ADR-0007). 바뀌는 곳: `LLMClient.chat`(스트림 반환), service, router, cli.
 
 ### O-09 영속화(DB) · 인증 · 미들웨어 · 헥사고날/Protocol
-- 모두 범위 밖. (툴 콜링은 2단계에서 구현했다: [ADR-0020](adr/0020-react-loop-rules.md).) 서버가 `127.0.0.1` 에만 바인딩(기본)되어 있어 인증이 없어도 같은 PC 밖에서는 접근되지 않는다. 호스트를 `0.0.0.0` 으로 바꾸면 **인증 없이 외부에 열리니** 그 전에 인증을 검토해야 한다. llama-server·SearXNG 에도 같다: 포트를 `0.0.0.0` 으로 열면 인증 없는 서버가 열린다(O-21 은 mirrored 로 해결해서 열지 않았다).
+- 2026-12-18: **Protocol 은 구현했다** — LLM 구현이 둘(로컬 LLM, ChatGPT 플랜)이 되어 `LLMClient` 를 계약으로 뺐다 ([ADR-0025](adr/0025-llm-provider-neutral-client.md)). 
+- 그 밖(DB·인증·미들웨어·헥사고날)은 모두 범위 밖. (툴 콜링은 2단계에서 구현했다: [ADR-0020](adr/0020-react-loop-rules.md).) 서버가 `127.0.0.1` 에만 바인딩(기본)되어 있어 인증이 없어도 같은 PC 밖에서는 접근되지 않는다. 호스트를 `0.0.0.0` 으로 바꾸면 **인증 없이 외부에 열리니** 그 전에 인증을 검토해야 한다. llama-server·SearXNG 에도 같다: 포트를 `0.0.0.0` 으로 열면 인증 없는 서버가 열린다(O-21 은 mirrored 로 해결해서 열지 않았다).
 
 ### 2단계에서 하지 않기로 한 것 (구현하지 않음, 기록만) — `제외`
 

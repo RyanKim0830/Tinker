@@ -1,10 +1,19 @@
-"""대화 메시지 내부 형식 (공용).
+"""대화 메시지·툴 정의 내부 형식 (공용).
 
 llm(서버 통신)과 chat(대화 이력·툴 루프)이 함께 쓰는 형식이라 어느 한쪽 패키지에 두지 않고 src 바로 아래에 둔다.
-HTTP·서버 JSON 형식은 모른다. 변환은 llm/client.py 가 맡는다.
+HTTP·서버 JSON 형식과 LLM 공급자를 모른다. 공급자 형식으로의 변환은 llm 패키지의 각 구현이 맡는다.
 """
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    """LLM 에 제공하는 툴 하나의 정의. 공급자마다 감싸는 JSON 모양이 달라서 내용만 담는다."""
+
+    name: str
+    description: str  # LLM 이 툴을 부를지 말지 정하는 근거
+    parameters: dict[str, Any]  # 인자 형식 (JSON Schema)
 
 
 @dataclass(frozen=True)

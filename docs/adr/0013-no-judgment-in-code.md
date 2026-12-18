@@ -1,6 +1,6 @@
 # ADR-0013: 코드에 판단을 넣지 않고, 지금 필요 없는 확장 포인트를 만들지 않는다
 
-- **Status**: Accepted — 사용자 확정 (작업 지시서의 '확정된 결정')
+- **Status**: Accepted — 사용자 확정 (작업 지시서의 '확정된 결정'). 'Protocol 을 구현하지 않는다'는 Superseded by [ADR-0025](0025-llm-provider-neutral-client.md) (2026-12-18, LLM 구현이 둘이 됨)
 - **Date**: 2026-10-03
 
 ## Context

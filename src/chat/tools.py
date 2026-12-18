@@ -1,34 +1,32 @@
 """LLM 에 제공하는 툴 목록과 실행 (비즈니스 레이어).
 
-- TOOLS: LLM 에 보내는 툴 정의 (OpenAI 형식). 이름·설명·인자가 LLM 이 툴을 부를지 말지 정하는 근거다.
+- TOOLS: LLM 에 보내는 툴 정의 (공용 형식 ToolSpec. 공급자별 JSON 으로 바꾸는 일은 llm 패키지가 한다).
+  이름·설명·인자가 LLM 이 툴을 부를지 말지 정하는 근거다.
 - run_tool: LLM 이 요청한 ToolCall 하나를 실행해 '결과 문자열'로 돌려준다.
 
 툴 실행의 실패(잘못된 호출, 검색 실패)는 예외로 올리지 않고 문자열로 돌려준다. LLM 이 그 내용을 보고 다시 시도하거나
 사정을 설명하며 답하게 하기 위해서다. 서비스는 검색 문제로 죽으면 안 된다.
-search 패키지만 알고 llm 패키지는 모른다. (ToolCall 은 공용 형식 src/message.py)
+search 패키지만 알고 llm 패키지는 모른다. (ToolSpec·ToolCall 은 공용 형식 src/message.py)
 """
 import json
 import logging
 from collections.abc import Awaitable, Callable
 
-from src.message import ToolCall
+from src.message import ToolCall, ToolSpec
 from src.search import exceptions as search_exceptions
 from src.search import service as search_service
 
 logger = logging.getLogger(__name__)
 
-WEB_SEARCH_TOOL = {
-    "type": "function",
-    "function": {
-        "name": "web_search",
-        "description": "웹을 검색해 결과 목록(제목, URL, 내용 일부)을 돌려준다. 최신 정보나 확실히 모르는 사실이 필요할 때만 쓴다.",
-        "parameters": {
-            "type": "object",
-            "properties": {"query": {"type": "string", "description": "검색어"}},
-            "required": ["query"],
-        },
+WEB_SEARCH_TOOL = ToolSpec(
+    name="web_search",
+    description="웹을 검색해 결과 목록(제목, URL, 내용 일부)을 돌려준다. 최신 정보나 확실히 모르는 사실이 필요할 때만 쓴다.",
+    parameters={
+        "type": "object",
+        "properties": {"query": {"type": "string", "description": "검색어"}},
+        "required": ["query"],
     },
-}
+)
 
 TOOLS = [WEB_SEARCH_TOOL]
 

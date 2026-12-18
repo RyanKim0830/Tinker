@@ -3,7 +3,7 @@
 역할: 대화 이력을 보관하고, 질문마다 툴 콜링 루프(ReAct)를 돌려 답을 만든다.
   LLM 호출 → 툴 호출이 있으면 전부 실행해 결과를 붙이고 다시 LLM 호출 → 툴 호출이 없으면 그 답이 최종 답.
 LLM 은 LLMClient, 검색은 SearchService 를 통해서만 부른다. 두 패키지는 서로를 모르고 이 서비스만 둘을 엮는다.
-HTTP·llama-server·SearXNG 통신 방식은 모른다.
+HTTP·LLM 공급자(로컬 LLM 서버, ChatGPT)·SearXNG 통신 방식은 모른다.
 """
 import logging
 from collections.abc import Callable
@@ -20,7 +20,7 @@ from src.search import service as search_service
 logger = logging.getLogger(__name__)
 
 # 비즈니스 규칙: 비서의 역할과 말투
-BASE_PROMPT = "너는 Ai 에이전트 Tinker 이다. 사용자와 친한 사이며, 아재개그를 좋아한다."
+BASE_PROMPT = "너는 Ai 에이전트 Tinker 이다. 사용자와 친한 사이다."
 # 비즈니스 규칙: 검색 결과가 있을 때의 태도
 SEARCH_PROMPT = "검색 결과가 있으면 그것을 근거로 답한다."
 

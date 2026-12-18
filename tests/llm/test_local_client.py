@@ -1,6 +1,6 @@
-"""llm/client.py 단위 테스트 (인프라 레이어).
+"""llm/local.py 단위 테스트 (인프라 레이어).
 
-httpx.MockTransport 로 llama-server 를 흉내 낸다. 실제 서버는 필요 없다.
+httpx.MockTransport 로 로컬 LLM 서버(OpenAI 호환)를 흉내 낸다. 실제 서버는 필요 없다.
 검증 대상: 요청 변환(내부 형식 → 서버 JSON, tools 전송), 응답 변환(content, tool_calls), 모든 실패 경로의 내부 예외 변환.
 """
 import json
@@ -11,11 +11,11 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from src.llm import client as client_module
-from src.llm.client import LLMClient
-from src.llm.config import LLMSettings
+from src.llm import local as client_module
+from src.llm.config import LocalSettings
+from src.llm.local import LocalClient
 from src.llm.exceptions import LLMConnectionError, LLMError, LLMResponseError
-from src.message import Message, ToolCall
+from src.message import Message, ToolCall, ToolSpec
 
 MESSAGES = [
     Message("system", "너는 비서다."),
@@ -30,10 +30,10 @@ def ok_body(content: str) -> dict:
     return {"choices": [{"message": {"role": "assistant", "content": content}}]}
 
 
-def make_client(handler, **settings) -> LLMClient:
+def make_client(handler, **settings) -> LocalClient:
     """handler(request) -> httpx.Response 를 서버로 쓰는 클라이언트. .env 영향을 받지 않게 env_file 을 끈다."""
     http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    return LLMClient(http, LLMSettings(_env_file=None, **settings))
+    return LocalClient(http, LocalSettings(_env_file=None, **settings))
 
 
 # ---------- 정상 경로 ----------
@@ -47,14 +47,14 @@ async def test_success_logs_request_and_response(caplog, monkeypatch):
     times = iter([10.0, 11.25])
     monkeypatch.setattr(client_module, "time", SimpleNamespace(perf_counter=lambda: next(times)))
     c = make_client(lambda req: httpx.Response(200, json=ok_body("답변")))
-    with caplog.at_level(logging.INFO, logger="src.llm.client"):
+    with caplog.at_level(logging.INFO, logger="src.llm.local"):
         assert (await c.chat(MESSAGES)).content == "답변"
-    records = [r for r in caplog.records if r.name == "src.llm.client"]
+    records = [r for r in caplog.records if r.name == "src.llm.local"]
     assert [r.levelno for r in records] == [logging.INFO, logging.INFO, logging.INFO]
     assert [r.getMessage() for r in records] == [
         "LLM 요청: messages=4",
         "LLM 응답: status=200, 1.25s",
-        "llama-server finish_reason=None timings=None",  # 툴 콜링 단계에서 추가: 응답에 finish_reason·timings 가 있으면 여기에 찍힌다
+        "local finish_reason=None timings=None",  # 툴 콜링 단계에서 추가: 응답에 finish_reason·timings 가 있으면 여기에 찍힌다
     ]
 
 
@@ -120,7 +120,9 @@ async def test_content_is_returned_untouched():
 
 # ---------- 툴 콜링 ----------
 
-TOOLS = [{"type": "function", "function": {"name": "web_search", "description": "웹 검색", "parameters": {"type": "object"}}}]
+TOOLS = [ToolSpec("web_search", "웹 검색", {"type": "object"})]
+# 공급자 분리 전과 같은 전송 형식 (OpenAI Chat Completions 의 tools)
+TOOLS_JSON = [{"type": "function", "function": {"name": "web_search", "description": "웹 검색", "parameters": {"type": "object"}}}]
 
 
 def tool_call_body(content, calls: list[dict]) -> dict:
@@ -142,7 +144,7 @@ async def test_tools_are_sent_when_given():
         return httpx.Response(200, json=ok_body("ok"))
 
     await make_client(handler).chat(MESSAGES, TOOLS)
-    assert seen["body"]["tools"] == TOOLS
+    assert seen["body"]["tools"] == TOOLS_JSON
 
 
 @pytest.mark.parametrize("tools", [None, []], ids=["none", "empty-list"])
@@ -234,7 +236,7 @@ async def test_plain_messages_have_no_tool_fields():
 
 async def test_timings_and_finish_reason_are_logged(caplog):
     raw = {"choices": [{"finish_reason": "stop", "message": {"content": "ok"}}], "timings": {"predicted_per_second": 12.1}}
-    with caplog.at_level(logging.INFO, logger="src.llm.client"):
+    with caplog.at_level(logging.INFO, logger="src.llm.local"):
         await make_client(lambda req: httpx.Response(200, json=raw)).chat(MESSAGES)
     assert "finish_reason=stop" in caplog.text and "predicted_per_second" in caplog.text
 
@@ -310,6 +312,6 @@ async def test_real_closed_port_raises_connection_error():
         port = s.getsockname()[1]
     # with 를 벗어나 소켓이 닫혔으므로 이 포트는 비어 있다.
     async with httpx.AsyncClient() as http:
-        c = LLMClient(http, LLMSettings(_env_file=None, base_url=f"http://127.0.0.1:{port}", timeout=5))
+        c = LocalClient(http, LocalSettings(_env_file=None, base_url=f"http://127.0.0.1:{port}", timeout=5))
         with pytest.raises(LLMConnectionError):
             await c.chat(MESSAGES)

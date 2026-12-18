@@ -17,7 +17,7 @@
 | [0010](0010-async-and-depends.md) | 라우터와 LLM 호출은 async, LLM 클라이언트는 Depends 로 주입 | 확정 |
 | [0011](0011-pydantic-settings.md) | 설정: 모듈별 pydantic BaseSettings | 확정 |
 | [0012](0012-llm-exceptions.md) | llama-server 연결 실패는 llm 모듈 전용 예외로 구분 | 확정 |
-| [0013](0013-no-judgment-in-code.md) | 코드에 판단을 넣지 않고, 지금 필요 없는 확장 포인트를 만들지 않는다 | 확정 |
+| [0013](0013-no-judgment-in-code.md) | 코드에 판단을 넣지 않고, 지금 필요 없는 확장 포인트를 만들지 않는다 | 확정 (Protocol 부분은 0025 로 대체) |
 | [0014](0014-wsl-runtime-and-paths.md) | 실행 환경: llama-server 를 WSL 에서 실행, 경로는 /mnt/c, 모델은 models/ 폴더 | 대체됨 (0015, 실행 위치 부분만) |
 | [0015](0015-llama-server-on-windows.md) | 실행 환경: llama-server 는 Windows, FastAPI 는 WSL (WSL 실행은 대안으로 보존) | 확정 |
 | [0016](0016-logging.md) | 표준 logging 설정과 요청·응답·예외 기록 | 확정 |
@@ -29,5 +29,6 @@
 | [0022](0022-wsl-windows-mirrored-networking.md) | WSL→Windows 연결: WSL mirrored 네트워킹 (O-21 해결) | 확정 |
 | [0023](0023-chat-exceptions-module.md) | chat 예외를 chat/exceptions.py 로 분리 (llm·search 와 같은 구조) | 확정 |
 | [0024](0024-dependency-providers-module.md) | Depends 제공자를 패키지별 dependencies.py 로 분리 (이력·싱글턴 전역 포함) | 확정 |
+| [0025](0025-llm-provider-neutral-client.md) | LLM 공급자 분리: LLMClient 계약 + 공급자별 구현 (로컬 LLM / ChatGPT 플랜) | 확정 |
 
 새 ADR 은 `template.md` 를 복사해서 쓴다.

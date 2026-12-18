@@ -35,16 +35,15 @@ def call(arguments: str, name: str = "web_search") -> ToolCall:
 # ---------- 툴 정의 ----------
 
 def test_web_search_is_the_only_tool_and_requires_query():
-    assert [t["function"]["name"] for t in tools.TOOLS] == ["web_search"]
-    fn = tools.TOOLS[0]["function"]
-    assert tools.TOOLS[0]["type"] == "function"
-    assert fn["description"]
-    assert fn["parameters"]["properties"]["query"]["type"] == "string"
-    assert fn["parameters"]["required"] == ["query"]
+    assert [t.name for t in tools.TOOLS] == ["web_search"]
+    fn = tools.TOOLS[0]
+    assert fn.description
+    assert fn.parameters["properties"]["query"]["type"] == "string"
+    assert fn.parameters["required"] == ["query"]
 
 
 def test_every_tool_definition_has_a_handler():
-    assert {t["function"]["name"] for t in tools.TOOLS} == set(tools._HANDLERS)
+    assert {t.name for t in tools.TOOLS} == set(tools._HANDLERS)
 
 
 # ---------- 정상 ----------
